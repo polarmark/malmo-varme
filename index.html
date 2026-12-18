@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Malmös värme 2045</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0D1B2A; color: rgba(255,255,255,.78); font: 17px/1.5 "Source Sans 3", system-ui, -apple-system, sans-serif; }
+main { width: min(420px, calc(100% - 32px)); display: grid; gap: 18px; }
+.kick { color: #C9A962; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; }
+h1 { margin: 0; color: #fff; font: 700 32px/1.2 "Libre Baskerville", Georgia, serif; }
+p { margin: 0; }
+form { display: grid; gap: 10px; }
+label { font-weight: 600; color: #fff; }
+input { font: inherit; color: #fff; background: #122536; border: 1px solid rgba(255,255,255,.25); border-radius: 4px; padding: 10px 12px; }
+input:focus-visible, button:focus-visible { outline: 2px solid #C9A962; outline-offset: 2px; }
+button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 4px; padding: 10px 18px; background: #fff; color: #0D1B2A; justify-self: start; }
+button[disabled] { opacity: .6; cursor: wait; }
+#msg { min-height: 1.5em; color: #e57373; }
+#msg.ok { color: #8B9DAF; }
+.small { color: #8B9DAF; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kick">Polar Associates · Malmö stad</div>
+  <h1>Malmös värme 2045</h1>
+  <form id="f" autocomplete="off">
+    <label for="pw">Lösenord</label>
+    <input id="pw" type="password" autocomplete="current-password" required autofocus>
+    <button id="go" type="submit">Öppna verktyget</button>
+    <p id="msg" role="status" aria-live="polite"></p>
+  </form>
+  <p class="small">Ett utkast från Polar Associates. Fungerar i en uppdaterad Chrome, Edge, Safari eller Firefox.</p>
+</main>
+<script>
+(function () {
+  'use strict';
+  const SALT = 'pdwB+eJ6ed0vVWkHMo7o6Q==', IV = '1hzgIfXwU8Z4fuHr', ITER = 600000, KEY = 'malmo-varme-nyckel';
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const msg = document.getElementById('msg'), go = document.getElementById('go');
+  async function keyFrom(pw) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(SALT), iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+  }
+  async function open(key) {
+    const r = await fetch('data.bin', { cache: 'no-cache' });
+    if (!r.ok) throw Error('nät');
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(IV) }, key, await r.arrayBuffer());
+    const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const F = JSON.parse(text);
+    const url = (name, type) => URL.createObjectURL(new Blob([F[name]], { type }));
+    const data = url('expert/data.json', 'application/json');
+    const engine = url('expert/engine.js', 'text/javascript');
+    const W = F['expert/worker.js'].replace("importScripts('engine.js')", "importScripts('" + engine + "')").replace("fetch('data.json')", "fetch('" + data + "')");
+    const wUrl = URL.createObjectURL(new Blob([W], { type: 'text/javascript' }));
+    const inputs = url('expert/inputs.json', 'application/json');
+    const ui = F['expert/ui.js'].replace("fetch('expert/inputs.json')", "fetch('" + inputs + "')").replace("new Worker('expert/worker.js')", "new Worker('" + wUrl + "')");
+    const uiUrl = URL.createObjectURL(new Blob([ui], { type: 'text/javascript' }));
+    const here = location.origin + location.pathname;
+    const html = F['index.html'].replace('<script src="expert/ui.js"><\/script>', '<script src="' + uiUrl + '"><\/script>').replace("'https://claude.ai/artifact/E9cSpsxcR2xXU6733GHkcW'", JSON.stringify(here));
+    document.open(); document.write(html); document.close();
+  }
+  async function tryKey(key, remember) {
+    await open(key);
+    if (remember) try { sessionStorage.setItem(KEY, JSON.stringify(Array.from(new Uint8Array(await crypto.subtle.exportKey('raw', key))))); } catch (e) {}
+  }
+  const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; } })();
+  if (kept) crypto.subtle.importKey('raw', new Uint8Array(kept), 'AES-GCM', true, ['decrypt']).then((k) => tryKey(k, false)).catch(() => { try { sessionStorage.removeItem(KEY); } catch (e) {} });
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!window.crypto || !crypto.subtle || !window.DecompressionStream) { msg.textContent = 'Webbläsaren är för gammal för verktyget.'; return; }
+    go.disabled = true; msg.className = 'ok'; msg.textContent = 'Öppnar …';
+    try { await tryKey(await keyFrom(document.getElementById('pw').value), true); }
+    catch (x) { go.disabled = false; msg.className = ''; msg.textContent = x && x.message === 'nät' ? 'Verktyget kunde inte laddas. Försök igen.' : 'Fel lösenord.'; }
+  });
+})();
+</script>
+</body>
+</html>
