@@ -39,7 +39,7 @@ button[disabled] { opacity: .6; cursor: wait; }
 <script>
 (function () {
   'use strict';
-  const SALT = 'pdwB+eJ6ed0vVWkHMo7o6Q==', IV = '1hzgIfXwU8Z4fuHr', ITER = 600000, KEY = 'malmo-varme-nyckel';
+  const SALT = 'nFsBBpOfUufIbrePmVyGZg==', IV = '8q0X40BB92s0Rfay', ITER = 600000, KEY = 'malmo-varme-nyckel';
   const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const msg = document.getElementById('msg'), go = document.getElementById('go');
   async function keyFrom(pw) {
